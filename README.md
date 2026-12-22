@@ -24,6 +24,15 @@ curl -fsSL https://raw.githubusercontent.com/swiftmade/spar-agent/main/install.s
 It installs `/usr/local/bin/spar-agent`, trivy (checksum-verified) in `/usr/local/lib/spar-agent`, the
 config in `/etc/spar-agent/config.json` (readable by root only), and a systemd timer.
 
+### Reboots in a maintenance window (opt-in)
+
+Unattended security updates install kernel fixes, but they only apply after a reboot. Set a maintenance
+window on the server's page in spar, and install with `SPAR_ALLOW_REBOOT=1`: both are needed. In the window,
+the agent reboots only if a reboot is actually pending, the server has been up an hour, it has not rebooted
+in this window already, and `/etc/spar-agent/no-reboot` does not exist (touch it to hold reboots during an
+incident). Servers sharing a window spread over its first half. After the reboot spar shows whether the new
+kernel came up.
+
 Without systemd, run `spar-agent` daily from root's crontab. `spar-agent --dry-run` prints the report
 instead of sending it.
 

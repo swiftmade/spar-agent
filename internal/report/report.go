@@ -19,8 +19,30 @@ type Report struct {
 	Updates      *Updates   `json:"updates"`
 	Packages     *Packages  `json:"packages"`
 	Sites        []Site     `json:"sites"`
+	// Maintenance: whether this host allows spar to reboot it in a maintenance window, and its last such reboot.
+	Maintenance *Maintenance `json:"maintenance"`
 	// Errors names collectors that could not run, and why. A missing section is not a clean bill of health.
 	Errors map[string]string `json:"errors"`
+}
+
+type Maintenance struct {
+	// Allowed: this host's config lets spar-agent reboot it (allowReboot). Without it, a window set in spar does nothing.
+	Allowed         bool `json:"allowed"`
+	WindowInstalled bool `json:"windowInstalled"`
+	// Held: someone put /etc/spar-agent/no-reboot in place.
+	Held       bool        `json:"held"`
+	LastReboot *LastReboot `json:"lastReboot,omitempty"`
+}
+
+// LastReboot is the agent's own most recent reboot, and whether it did what it was for.
+type LastReboot struct {
+	At             time.Time `json:"at"`
+	KernelBefore   string    `json:"kernelBefore"`
+	ExpectedKernel string    `json:"expectedKernel,omitempty"`
+	KernelAfter    string    `json:"kernelAfter"`
+	Rebooted       bool      `json:"rebooted"`
+	OK             bool      `json:"ok"`
+	Problem        string    `json:"problem,omitempty"`
 }
 
 type Host struct {

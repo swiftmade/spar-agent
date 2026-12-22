@@ -2,6 +2,8 @@
 # Installs spar-agent: the binary, trivy (OS packages only), its config, and a systemd timer that reports
 # to spar once a day. Run as root:
 #   curl -fsSL https://raw.githubusercontent.com/swiftmade/spar-agent/main/install.sh | sudo SPAR_SERVER=https://spar.example.com SPAR_AGENT_KEY=spar_agent_... sh
+# Add SPAR_ALLOW_REBOOT=1 to let the agent reboot this host for pending kernel updates, inside the maintenance
+# window set in spar (=0 to forbid it again). Reinstalling without it keeps the current choice.
 set -eu
 
 AGENT_VERSION="${SPAR_AGENT_VERSION:-latest}"
@@ -43,8 +45,15 @@ tar -xzf "$tmp/$trivy_tar" -C "$tmp" trivy
 install -d -m 0755 "$PREFIX" /etc/spar-agent
 install -m 0755 "$tmp/spar-agent" /usr/local/bin/spar-agent
 install -m 0755 "$tmp/trivy" "$PREFIX/trivy"
+case "${SPAR_ALLOW_REBOOT:-}" in
+  1 | true | yes) allow_reboot=true ;;
+  0 | false | no) allow_reboot=false ;;
+  "") allow_reboot=false; grep -q '"allowReboot": *true' /etc/spar-agent/config.json 2>/dev/null && allow_reboot=true ;;
+  *) echo "SPAR_ALLOW_REBOOT must be 1 or 0." >&2; exit 1 ;;
+esac
 umask 077
-printf '{"server": "%s", "key": "%s", "trivy": "%s"}\n' "$SPAR_SERVER" "$SPAR_AGENT_KEY" "$PREFIX/trivy" > /etc/spar-agent/config.json
+printf '{"server": "%s", "key": "%s", "trivy": "%s", "allowReboot": %s}\n' "$SPAR_SERVER" "$SPAR_AGENT_KEY" "$PREFIX/trivy" "$allow_reboot" > /etc/spar-agent/config.json
+umask 022
 
 cat > /etc/systemd/system/spar-agent.service <<'UNIT'
 [Unit]
@@ -74,5 +83,6 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable --now spar-agent.timer
+[ "$allow_reboot" = true ] && echo "Reboots allowed: inside the maintenance window set in spar, only when a kernel update waits. Hold them with: touch /etc/spar-agent/no-reboot"
 echo "Sending the first report…"
 systemctl start spar-agent.service && echo "Done. spar shows this host's findings now; it reports again daily." || { echo "The first report failed: journalctl -u spar-agent" >&2; exit 1; }
